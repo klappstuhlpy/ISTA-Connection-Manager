@@ -1,0 +1,4 @@
+https://github.com/klappstuhlpy/ISTAConfigurator
+
+pyinstaller --onefile --windowed --icon=logo.ico --add-data "logo.ico;." main.py
+
