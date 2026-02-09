@@ -1,6 +1,9 @@
-# This project is a helper to change the connection type for ISTA between K+D/CAN and ENET
-# it uses the exisiting EasyConnect program and helps replace the needed lines in the EDIABAS.ini files
-# of the installed system
+# ISTA Connection Manager - A utility for switching diagnostic interfaces
+# 
+# This tool automates the process of changing the connection type in ISTA diagnostic software
+# between K+D/CAN (STD:OBD) and Ethernet (ENET) interfaces. It leverages the existing EasyConnect
+# application to configure settings and automatically updates the Interface parameter in EDIABAS.ini
+# configuration files across the installed system.
 # -------------------- #
 
 import os
@@ -35,6 +38,31 @@ LOGO_PATH = resource_path("logo.ico")
 
 
 class ConfiguratorGUI:
+    """
+    Graphical User Interface for managing and switching diagnostic connection modes.
+
+    Provides tools to interact with the ISTA diagnostic suite, switch between different
+    connection modes, and apply configurations using the EasyConnect tool. It also handles
+    the layout and functionality of the GUI components.
+
+    Attributes:
+    EDIABAS_PATHS (list): Predefined paths for locating EDIABAS configuration files.
+    EASYCONNECT_PATHS (list): Predefined paths for locating the EasyConnect executable.
+
+    Methods:
+    find_easyconnect: Searches for the EasyConnect executable in predefined locations.
+    set_combo_text: Interacts with a dropdown menu by simulating mouse clicks.
+    wait_for_progress: Waits for a progress bar to complete or disables polling.
+    run_easyconnect: Executes EasyConnect with the required configurations and switches
+        the connection mode.
+    center_window: Centers the application window on the screen based on its dimensions.
+    switch_connection: Handles the switching of diagnostic connection modes and updates
+        the GUI status accordingly.
+    start_switch: Initializes the process to switch connection modes in a separate thread.
+    create_gui: Constructs and displays the GUI for managing connection modes.
+    post_config_tasks: Executes additional tasks and applies updates to configuration
+        files after a connection mode has been switched.
+    """
 
     EDIABAS_PATHS = [
         # r"C:\EDIABAS\Bin\EDIABAS.ini",  this should get handeled by EasyConnect!
@@ -56,6 +84,7 @@ class ConfiguratorGUI:
 
     @classmethod
     def find_easyconnect(cls) -> str | None:
+        """Searches for the EasyConnect executable in predefined locations"""
         for path in cls.EASYCONNECT_PATHS:
             if os.path.exists(path):
                 return path
@@ -63,7 +92,24 @@ class ConfiguratorGUI:
 
     @staticmethod
     def set_combo_text(combo, text: str):
-        """Select value in EasyConnect dropdown by real mouse click"""
+        """
+        Sets the text of a combobox by simulating a dropdown selection.
+
+        The method interacts with a WinForms combobox GUI element by programmatically
+        opening its dropdown and selecting an item from it. The selection is based
+        on predefined text values. If the provided text is not available among the
+        predefined options, an error will be raised.
+
+        Parameters:
+            combo: The combobox object to be manipulated.
+            text: str
+                The text value to select from the combobox. Must be one of the
+                predefined values in either type_items or mode_items.
+
+        Raises:
+            RuntimeError: If the provided text is not found in predefined values
+            ('type_items' or 'mode_items').
+        """
         combo.click_input()
 
         # open dropdown
@@ -91,6 +137,24 @@ class ConfiguratorGUI:
 
     @staticmethod
     def wait_for_progress(win: pywinauto.WindowSpecification):
+        """
+        Waits for the disappearance or disabling of a progress bar within the specified
+        window. This method is useful for synchronizing events with the progress bar's
+        completion status.
+
+        Parameters
+        ----------
+        win: pywinauto.WindowSpecification
+            The parent window containing the progress bar. It is expected to be a
+            pywinauto window specification.
+
+        Raises
+        ----------
+        Exception:
+            If accessing the progress bar fails due to incorrect identifiers or
+            control types.
+
+        """
         try:
             progress = win.child_window(auto_id="progressBar", control_type="ProgressBar")
         except Exception:
@@ -105,6 +169,26 @@ class ConfiguratorGUI:
             time.sleep(0.5)
 
     def run_easyconnect(self):
+        """
+        Executes the EasyConnect application, interacts with its UI elements to configure
+        connection settings, and closes the application after applying the necessary
+        changes. This method is used to automate the configuration of EasyConnect
+        based on the specified mode.
+
+        Raises
+        ------
+        RuntimeError
+            If the EasyConnect executable cannot be located.
+
+        Notes
+        -----
+        The method uses a pre-configured mode to set the connection type. It automates
+        the selection of options in the EasyConnect user interface, clicks the apply
+        button, waits for the progress bar to complete, and then closes the
+        application. The `ENET` and `STD:OBD` modes dictate how the connection type is
+        configured. The method assumes the presence of EasyConnect as a `uia` backend
+        application.
+        """
         exe = self.find_easyconnect()
         if not exe:
             raise RuntimeError("EasyConnect not found!")
@@ -138,6 +222,20 @@ class ConfiguratorGUI:
         time.sleep(2)  # allow EDIABAS.ini to unlock
 
     def center_window(self, w: int, h: int):
+        """
+        Centers a window on the screen with the specified width and height.
+
+        This method calculates the center coordinates of the screen and adjusts the
+        window's geometry to place it in the center based on the provided width and
+        height.
+
+        Parameters
+        ----------
+        w: int
+            The width of the window.
+        h: int
+            The height of the window.
+        """
         screen_w = self.root.winfo_screenwidth()
         screen_h = self.root.winfo_screenheight()
         x = int((screen_w/2) - (w/2))
@@ -145,6 +243,18 @@ class ConfiguratorGUI:
         self.root.geometry(f"{w}x{h}+{x}+{y}")
 
     def switch_connection(self):
+        """
+        Switches the network connection to a different mode and performs necessary configuration tasks.
+
+        This method disables interface buttons, updates the status label, attempts to switch the connection
+        using the specified method, and performs post-configuration tasks. In case of an error, it handles
+        exceptions gracefully and provides feedback to the user. Finally, it restores the original state
+        of the buttons.
+
+        Raises
+        ------
+            Exception: If an error occurs during the connection switch process.
+        """
         try:
             for b in self.buttons:
                 b["state"] = "disabled"
@@ -170,6 +280,18 @@ class ConfiguratorGUI:
             status_label: tk.Label,
             buttons: list[tk.Button]
     ):
+        """
+        Starts the connection switch process based on the provided mode and updates the UI accordingly.
+
+        Parameters
+        ----------
+        mode: Literal["STD:OBD", "ENET"]
+            Connection mode to be initiated. Must be either "STD:OBD" or "ENET".
+        status_label: tk.Label
+            A tkinter Label widget used to display the status updates during the process.
+        buttons: list[tk.Button]
+            A list of tkinter Button widgets to be managed during the connection switch operation.
+        """
         self.mode = mode
         self.status_label = status_label
         self.buttons = buttons
@@ -179,6 +301,20 @@ class ConfiguratorGUI:
                          daemon=True).start()
 
     def create_gui(self):
+        """
+        Initializes and creates the GUI for the ISTA Connection Manager application.
+
+        The GUI includes a window with a title, an icon, a central card containing a logo image,
+        title text, and two buttons for selecting a diagnostic interface. It also displays a
+        status label at the bottom and updates button states dynamically based on user interaction.
+
+        Attributes
+        ----------
+            root: tk.Tk
+                The main application window.
+            buttons: list[tk.Button]
+                A list of buttons used in the interface.
+        """
         self.root: tk.Tk = tk.Tk()
         self.root.title("ISTA Connection Manager")
         self.root.configure(bg=BG)
@@ -280,6 +416,16 @@ class ConfiguratorGUI:
         self.root.mainloop()
 
     def post_config_tasks(self):
+        """
+        Updates the configuration files in the specified paths by modifying or adding the
+        Interface setting under the [configuration] section.
+
+        This method iterates through a predefined set of file paths and updates the
+        configuration for each path if it exists. Specifically, it ensures the "Interface"
+        setting is set to the current mode of the class. If the "Interface" setting is not
+        present in the configuration file under the [configuration] section, this setting
+        is appended to the section.
+        """
         for path in self.EDIABAS_PATHS:
             if not os.path.exists(path):
                 continue
