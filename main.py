@@ -37,6 +37,64 @@ def resource_path(relative_path):
 LOGO_PATH = resource_path("logo.ico")
 
 
+class Tooltip:
+    """
+    Provides a tooltip for a widget.
+
+    The Tooltip class allows associating a text-based tooltip with a graphical
+    widget. The tooltip appears when the mouse hovers over the associated widget
+    and disappears when the mouse leaves the widget. It is designed for use in
+    GUIs that support tkinter.
+
+    Attributes:
+        widget: The graphical widget to which the tooltip is attached.
+        text: The message displayed in the tooltip.
+
+    Methods:
+        show: Displays the tooltip near the widget when the mouse enters its bounds.
+        hide: Hides and destroys the tooltip when the mouse leaves the widget.
+    """
+    def __init__(self, widget, text: str):
+        self.widget = widget
+        self.text = text
+        self.tip = None
+
+        widget.bind("<Enter>", self.show)
+        widget.bind("<Leave>", self.hide)
+
+    def show(self, _=None):
+        if self.tip:
+            return
+
+        x = self.widget.winfo_rootx() + 35
+        y = self.widget.winfo_rooty() + self.widget.winfo_height() + 15
+
+        self.tip = tk.Toplevel(self.widget)
+        self.tip.overrideredirect(True)
+        self.tip.attributes("-topmost", True)
+
+        # Frame with padding and border
+        frame = ttk.Frame(self.tip, padding=8, style="Tooltip.TFrame")
+        frame.pack()
+
+        # Label inside frame
+        label = ttk.Label(
+            frame,
+            text=self.text,
+            font=("Segoe UI", 9),
+            justify="left",
+            wraplength=600
+        )
+        label.pack()
+
+        self.tip.geometry(f"+{x}+{y}")
+
+    def hide(self, _=None):
+        if self.tip:
+            self.tip.destroy()
+            self.tip = None
+
+
 class ConfiguratorGUI:
     """
     Graphical User Interface for managing and switching diagnostic connection modes.
@@ -372,6 +430,14 @@ class ConfiguratorGUI:
             height=2
         )
         obd_btn.grid(row=0, column=1, padx=8, pady=5)
+
+        Tooltip(
+            info_label,
+            "If enabled, the program automatically configures EasyConnect by moving your cursor.\n"
+            "While the program is adjusting the settings in EasyConnect, please refrain from moving your cursor.\n\n"
+            "If disabled, EasyConnect will open and you can change the settings manually.\n"
+            "The program will continue after EasyConnect is closed."
+        )
 
         # Status
         status = tk.Label(
