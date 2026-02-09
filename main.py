@@ -234,24 +234,32 @@ class ConfiguratorGUI:
         mode_box = win.child_window(auto_id="Mode", control_type="ComboBox")
         check_btn = win.child_window(auto_id="Check", control_type="Button")
 
-        # ---- SET VALUES CORRECTLY ----
-        if self.mode == "ENET":
-            self.set_combo_text(type_box, "ENET")
-        else:  # STD:OBD
-            self.set_combo_text(type_box, "STD")
-            time.sleep(0.4)
-            self.set_combo_text(mode_box, "OBD")
+        # ---- AUTO OR MANUAL MODE ----
+        if self.auto_modify.get():
+            # ---- SET VALUES AUTOMATICALLY ----
+            if self.mode == "ENET":
+                self.set_combo_text(type_box, "ENET")
+            else:  # STD:OBD
+                self.set_combo_text(type_box, "STD")
+                time.sleep(0.4)
+                self.set_combo_text(mode_box, "OBD")
 
-        time.sleep(0.6)
+            time.sleep(0.6)
 
-        # ---- APPLY ----
-        check_btn.click_input()
+            # ---- APPLY ----
+            check_btn.click_input()
 
-        # ---- WAIT FOR PROGRESS BAR ----
-        self.wait_for_progress(win)
+            # ---- WAIT FINISHING ----
+            time.sleep(1.5)
 
-        # ---- CLOSE EASYCONNECT ----
-        win.close()
+            # ---- CLOSE EASYCONNECT ----
+            if win.exists():
+                win.close()
+        else:
+            # ---- MANUAL MODE ----
+            # Just wait until user closes EasyConnect
+            win.wait_not("exists", timeout=15)
+
         time.sleep(2)  # allow EDIABAS.ini to unlock
 
     def center_window(self, w: int, h: int):
