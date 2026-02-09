@@ -284,7 +284,7 @@ class ConfiguratorGUI:
             if not os.path.exists(path):
                 continue
 
-            with open(path, "r", encoding="utf-8") as f:
+            with open(path, "r", encoding="latin-1") as f:
                 lines = f.readlines()
 
             in_config = False
@@ -307,7 +307,7 @@ class ConfiguratorGUI:
                         lines.insert(i + 1, f"Interface={self.mode}\n")
                         break
 
-            with open(path, "w", encoding="utf-8") as f:
+            with open(path, "w", encoding="latin-1") as f:
                 f.writelines(lines)
 
 
