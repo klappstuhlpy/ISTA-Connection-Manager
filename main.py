@@ -28,7 +28,7 @@ TEXT = "#1b1b1b"
 def resource_path(relative_path):
     """ Get absolute path to resource, works for dev and PyInstaller """
     try:
-        base_path = sys._MEIPASS
+        base_path = sys._MEIPASS  # type: ignore
     except Exception:
         base_path = os.path.abspath(".")
     return os.path.join(base_path, relative_path)
@@ -100,73 +100,48 @@ class ConfiguratorGUI:
         on predefined text values. If the provided text is not available among the
         predefined options, an error will be raised.
 
-        Parameters:
-            combo: The combobox object to be manipulated.
-            text: str
-                The text value to select from the combobox. Must be one of the
-                predefined values in either type_items or mode_items.
+        Parameters
+        ----------
+        combo: pywinauto.controls.winforms.ComboBoxWrapper
+            The combobox object to be manipulated.
+        text: str
+            The text value to select from the combobox. Must be one of the
+            predefined values in either type_items or mode_items.
 
-        Raises:
-            RuntimeError: If the provided text is not found in predefined values
-            ('type_items' or 'mode_items').
+        Raises
+        ------
+        RuntimeError
+            If the provided text is not found in predefined values ('type_items' or 'mode_items').
         """
-        combo.click_input()
-
-        # open dropdown
-        combo.click_input(coords=(combo.rectangle().width() - 10, combo.rectangle().height()//2))
-
-        # position of first dropdown item
-        rect = combo.rectangle()
-
-        start_x = rect.left + 30
-        start_y = rect.bottom + 10   # first item appears below combobox
-        item_height = 18             # WinForms default
-
         type_items = ["STD", "REMOTE", "ENET"]
         mode_items = ["OBD", "FUNK", "OMITEC", "PASSTHRUD"]
 
-        if text not in type_items and text not in mode_items:
+        # determine which list
+        if text in type_items:
+            items = type_items
+        elif text in mode_items:
+            items = mode_items
+        else:
             raise RuntimeError(f"{text} not known")
 
-        try:
-            index = type_items.index(text)
-        except:
-            index = mode_items.index(text)
+        index = items.index(text)
 
-        click(coords=(start_x, start_y + index * item_height))
+        # click the dropdown arrow
+        rect = combo.rectangle()
+        combo.click_input(coords=(rect.width() - 5, rect.height() // 2))
+        time.sleep(0.3)
 
-    @staticmethod
-    def wait_for_progress(win: pywinauto.WindowSpecification):
-        """
-        Waits for the disappearance or disabling of a progress bar within the specified
-        window. This method is useful for synchronizing events with the progress bar's
-        completion status.
+        # calculate y offset
+        start_x = rect.left + 10
+        start_y = rect.bottom + 5  # first item appears slightly below combo
+        item_height = 18           # approximate WinForms item height
+        target_y = start_y + index * item_height
 
-        Parameters
-        ----------
-        win: pywinauto.WindowSpecification
-            The parent window containing the progress bar. It is expected to be a
-            pywinauto window specification.
+        if text == "ENET":
+            target_y -= 5
 
-        Raises
-        ----------
-        Exception:
-            If accessing the progress bar fails due to incorrect identifiers or
-            control types.
-
-        """
-        try:
-            progress = win.child_window(auto_id="progressBar", control_type="ProgressBar")
-        except Exception:
-            # no progress bar, just wait a fixed time
-            time.sleep(1)
-            return
-
-        # Poll until progress bar is gone or disabled
-        for _ in range(2):
-            if not progress.exists() or not progress.is_enabled():
-                break
-            time.sleep(0.5)
+        click(coords=(start_x, target_y))
+        time.sleep(0.3)
 
     def run_easyconnect(self):
         """
