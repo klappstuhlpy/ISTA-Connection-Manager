@@ -135,6 +135,7 @@ class ConfiguratorGUI:
         self.status_label: ttk.Label | None = None
         self.buttons: list[tk.Button] | None = None
         self.mode: str | None = None
+        self.auto_modify: tk.BooleanVar | None = None
 
     @classmethod
     def find_easyconnect(cls) -> str | None:
@@ -420,6 +421,29 @@ class ConfiguratorGUI:
         )
         obd_btn.grid(row=0, column=1, padx=8, pady=5)
 
+        # Container for auto checkbox + info icon
+        toggle_frame: tk.Frame = tk.Frame(card)
+        toggle_frame.pack(pady=(10, 0))
+
+        # Auto modify checkbox inside the frame
+        self.auto_modify = tk.BooleanVar(value=True)
+
+        auto_cb = ttk.Checkbutton(
+            toggle_frame,  # <-- note: parent is toggle_frame, not card
+            text="Auto-modify EasyConnect",
+            variable=self.auto_modify,
+        )
+        auto_cb.pack(side="left")
+
+        # Info icon right next to the checkbox
+        info_label = ttk.Label(
+            toggle_frame,
+            text="❔",
+            font=("Segoe UI", 10, "bold"),
+            cursor="question_arrow"
+        )
+        info_label.pack(side="left", padx=(4, 0))
+
         Tooltip(
             info_label,
             "If enabled, the program automatically configures EasyConnect by moving your cursor.\n"
@@ -436,7 +460,7 @@ class ConfiguratorGUI:
         )
         status.pack(side="bottom", pady=5)
 
-        buttons: list[tk.Button] = [enet_btn, obd_btn]
+        buttons: list[tk.Button] = [enet_btn, obd_btn, auto_cb]
 
         enet_btn.config(command=lambda: self.start_switch("ENET", status, buttons))
         obd_btn.config(command=lambda: self.start_switch("STD:OBD", status, buttons))
