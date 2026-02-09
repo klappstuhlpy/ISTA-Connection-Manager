@@ -10,7 +10,8 @@ import os
 import sys
 from typing import Literal
 
-import pywinauto
+import darkdetect
+import sv_ttk
 from pywinauto.application import Application
 import time
 import tkinter as tk
@@ -20,13 +21,8 @@ from PIL import Image, ImageTk  # use PIL for better PNG support
 from pywinauto.mouse import click
 
 
-ACCENT = "#2b78ff"
-BG = "#f3f6fb"
-TEXT = "#1b1b1b"
-
-
-def resource_path(relative_path):
-    """ Get absolute path to resource, works for dev and PyInstaller """
+def resource_path(relative_path: str):
+    """ Get absolute path to resource, works for dev and PyInstaller"""
     try:
         base_path = sys._MEIPASS  # type: ignore
     except Exception:
@@ -136,7 +132,7 @@ class ConfiguratorGUI:
     def __init__(self):
         self.root: tk.Tk | None = None
 
-        self.status_label: tk.Label | None = None
+        self.status_label: ttk.Label | None = None
         self.buttons: list[tk.Button] | None = None
         self.mode: str | None = None
 
@@ -318,7 +314,7 @@ class ConfiguratorGUI:
     def start_switch(
             self,
             mode: Literal["STD:OBD", "ENET"],
-            status_label: tk.Label,
+            status_label: ttk.Label,
             buttons: list[tk.Button]
     ):
         """
@@ -328,7 +324,7 @@ class ConfiguratorGUI:
         ----------
         mode: Literal["STD:OBD", "ENET"]
             Connection mode to be initiated. Must be either "STD:OBD" or "ENET".
-        status_label: tk.Label
+        status_label: ttk.Label
             A tkinter Label widget used to display the status updates during the process.
         buttons: list[tk.Button]
             A list of tkinter Button widgets to be managed during the connection switch operation.
@@ -351,91 +347,76 @@ class ConfiguratorGUI:
 
         Attributes
         ----------
-            root: tk.Tk
-                The main application window.
-            buttons: list[tk.Button]
-                A list of buttons used in the interface.
+        root: tk.Tk
+            The main application window.
+        buttons: list[tk.Button]
+            A list of buttons used in the interface.
         """
         self.root: tk.Tk = tk.Tk()
         self.root.title("ISTA Connection Manager")
-        self.root.configure(bg=BG)
 
-        # Set window icon in the title bar
+        sv_ttk.set_theme(darkdetect.theme())
+
+        style = ttk.Style()
+        style.configure(
+            "Tooltip.TFrame",
+            borderwidth=1,
+            relief="solid"
+        )
+
+        # Set the window icon in the title bar
         icon_image: Image.Image = Image.open(LOGO_PATH)
-        icon_image = icon_image.resize((32, 32), Image.LANCZOS)  # 32x32 is standard
+        icon_image = icon_image.resize((32, 32), Image.LANCZOS)  # type:ignore 32x32 is standard
         icon = ImageTk.PhotoImage(icon_image)
-        self.root.iconphoto(False, icon)  # False = apply to this window only
+        self.root.iconphoto(False, icon)  # type: ignore False = apply to this window only
 
         self.center_window(440, 340)
         self.root.resizable(False, False)
 
-        style: ttk.Style = ttk.Style()
-        style.theme_use("vista")  # best Windows look
-
         # Card frame
-        card: tk.Frame = tk.Frame(self.root, bg=BG, bd=0, highlightthickness=0)
-        card.place(relx=0.5, rely=0.5, anchor="center", width=380, height=320)
+        card: tk.Frame = tk.Frame(self.root, bd=0, highlightthickness=0)
+        card.place(relx=0.5, rely=0.5, anchor="center", width=380, height=300)
 
         # Load and display the logo inside the card
         image: Image.Image = Image.open(LOGO_PATH)
-        image = image.resize((80, 80), Image.LANCZOS)  # adjust size to fit nicely
+        image = image.resize((80, 80), Image.LANCZOS)  # type: ignore adjust size to fit nicely
         logo: tk.PhotoImage = ImageTk.PhotoImage(image)
 
-        logo_label: tk.Label = tk.Label(card, image=logo, bg=BG)
+        logo_label: ttk.Label = ttk.Label(card, image=logo)
         logo_label.image = logo  # keep reference
         logo_label.pack(pady=(15, 5))
 
         # Title under logo
-        title: tk.Label = tk.Label(
+        title: ttk.Label = ttk.Label(
             card,
             text="ISTA Connection Manager",
             font=("Segoe UI", 16, "bold"),
-            bg=BG,
-            fg=TEXT
         )
         title.pack(pady=(0, 5))
 
         # Subtitle
-        subtitle: tk.Label = tk.Label(
+        subtitle: ttk.Label = ttk.Label(
             card,
             text="Select diagnostic interface",
             font=("Segoe UI", 10),
-            bg=BG,
-            fg="#555"
         )
         subtitle.pack(pady=(0, 15))
 
         # Buttons
-        btn_frame: tk.Frame = tk.Frame(card, bg=BG)
+        btn_frame: tk.Frame = tk.Frame(card)
         btn_frame.pack(pady=5)
 
-        enet_btn: tk.Button = tk.Button(
+        enet_btn: ttk.Button = ttk.Button(
             btn_frame,
             text="ENET",
-            font=("Segoe UI", 10, "bold"),
-            bg=ACCENT,
-            fg="white",
-            activebackground="#1f5fe0",
-            activeforeground="white",
-            relief="flat",
-            bd=0,
             width=14,
-            height=2
         )
         enet_btn.grid(row=0, column=0, padx=8, pady=5)
 
-        obd_btn: tk.Button = tk.Button(
+        obd_btn: ttk.Button = ttk.Button(
             btn_frame,
             text="STD:OBD",
-            font=("Segoe UI", 10, "bold"),
-            bg=ACCENT,
-            fg="white",
-            activebackground="#1f5fe0",
-            activeforeground="white",
-            relief="flat",
-            bd=0,
             width=14,
-            height=2
         )
         obd_btn.grid(row=0, column=1, padx=8, pady=5)
 
@@ -448,14 +429,12 @@ class ConfiguratorGUI:
         )
 
         # Status
-        status = tk.Label(
+        status = ttk.Label(
             card,
             text="Ready",
             font=("Segoe UI", 9),
-            bg=BG,
-            fg="#666"
         )
-        status.pack(side="bottom", pady=10)
+        status.pack(side="bottom", pady=5)
 
         buttons: list[tk.Button] = [enet_btn, obd_btn]
 
