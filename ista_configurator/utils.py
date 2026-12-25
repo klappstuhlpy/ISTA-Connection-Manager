@@ -9,9 +9,9 @@ def resource_path(relative: str | Path) -> Path:
     """Resolve a bundled resource to an absolute path.
 
     PyInstaller unpacks data files into ``sys._MEIPASS`` at runtime; in dev we fall
-    back to the current working directory.
+    back to the project root.
     """
-    base = Path(getattr(sys, "_MEIPASS", Path.cwd()))
+    base = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent.parent))
     return base / relative
 
 

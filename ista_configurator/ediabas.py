@@ -1,18 +1,15 @@
-"""Read and update the ``Interface=`` entry inside EDIABAS.ini files.
+"""Read and write settings inside EDIABAS.ini / obd.ini.
 
-EDIABAS.ini is a Windows-style INI file in latin-1 encoding. We hand-roll the
-parser instead of using ``configparser`` so we can preserve original formatting
-(comments, casing, blank lines) when only one value needs to change.
+The parser is hand-rolled instead of ``configparser`` so comments, alignment
+and line endings survive. Files are latin-1.
 """
 from __future__ import annotations
 
+import shutil
 from pathlib import Path
 from typing import Iterable
 
-from .config import EDIABAS_PATHS
-
-_SECTION_NAME = "configuration"
-_INTERFACE_KEY = "interface"
+from .config import COM_PORT, EDIABAS_PATHS, MODE_ENET, MODE_STD_OBD, OBD_INI_PATH
 
 
 def existing_paths(paths: Iterable[Path] = EDIABAS_PATHS) -> list[Path]:
@@ -20,93 +17,103 @@ def existing_paths(paths: Iterable[Path] = EDIABAS_PATHS) -> list[Path]:
     return [p for p in paths if p.exists()]
 
 
-def read_current_interface(paths: Iterable[Path] = EDIABAS_PATHS) -> str | None:
-    """Read the currently configured ``Interface`` value from the first existing file.
-
-    Returns ``None`` if no EDIABAS.ini is found or none contains the key.
-    """
+def read_interfaces(paths: Iterable[Path] = EDIABAS_PATHS) -> dict[Path, str | None]:
+    """``Interface`` value of every existing EDIABAS.ini."""
+    result: dict[Path, str | None] = {}
     for path in existing_paths(paths):
-        value = _read_interface(path)
-        if value is not None:
-            return value
-    return None
+        lines = _read(path)
+        start, end = _section(lines, "configuration")
+        i = _find_key(lines, start, end, "interface")
+        result[path] = None if i is None else lines[i].partition("=")[2].strip()
+    return result
 
 
-def update_interface(mode: str, paths: Iterable[Path] = EDIABAS_PATHS) -> list[Path]:
-    """Set ``Interface=<mode>`` in every existing EDIABAS.ini under ``paths``.
+def switch(
+    mode: str,
+    paths: Iterable[Path] = EDIABAS_PATHS,
+    obd_ini: Path = OBD_INI_PATH,
+) -> list[Path]:
+    """Set up every existing EDIABAS.ini for ``mode``; return the files handled."""
+    found = existing_paths(paths)
+    if not found:
+        raise FileNotFoundError("No EDIABAS.ini found in the known locations.")
 
-    Returns the list of files that were touched. Files that do not exist are
-    silently skipped.
-    """
-    touched: list[Path] = []
-    for path in existing_paths(paths):
-        _write_interface(path, mode)
-        touched.append(path)
-    return touched
+    for path in found:
+        lines = _read(path)
+        _set(lines, "configuration", "Interface", mode)
+        if mode == MODE_ENET:
+            _drop_stray_header(lines)
+            _set(lines, "XEthernet", "RemoteHost", "Autodetect")
+        _write(path, lines)
+
+    if mode == MODE_STD_OBD and obd_ini.exists():
+        lines = _read(obd_ini)
+        _set(lines, "OBD", "Port", COM_PORT.title())  # EDIABAS style: "Com1"
+        _write(obd_ini, lines)
+
+    return found
 
 
 # --- internals ---------------------------------------------------------------
 
-def _read_interface(path: Path) -> str | None:
-    lines = path.read_text(encoding="latin-1").splitlines()
-    in_section = False
-    for line in lines:
-        stripped = line.strip()
-        if not stripped:
-            continue
-        if stripped.startswith("[") and stripped.endswith("]"):
-            in_section = stripped[1:-1].strip().lower() == _SECTION_NAME
-            continue
-        if in_section and "=" in stripped:
-            key, _, value = stripped.partition("=")
-            if key.strip().lower() == _INTERFACE_KEY:
-                return value.strip()
-    return None
+def _read(path: Path) -> list[str]:
+    with path.open(encoding="latin-1", newline="") as f:
+        return f.read().splitlines(keepends=True)
 
 
-def _write_interface(path: Path, mode: str) -> None:
-    lines = path.read_text(encoding="latin-1").splitlines(keepends=True)
-    new_line = f"Interface={mode}\n"
-
-    section_start = _find_section(lines, _SECTION_NAME)
-    if section_start is None:
-        # No [configuration] block at all — append a fresh one.
-        if lines and not lines[-1].endswith(("\n", "\r")):
-            lines[-1] += "\n"
-        lines.extend(["\n", "[configuration]\n", new_line])
-    else:
-        section_end = _find_next_section(lines, section_start + 1)
-        interface_idx = _find_interface_line(lines, section_start + 1, section_end)
-        if interface_idx is not None:
-            lines[interface_idx] = new_line
-        else:
-            lines.insert(section_start + 1, new_line)
-
-    path.write_text("".join(lines), encoding="latin-1")
+def _write(path: Path, lines: list[str]) -> None:
+    data = "".join(lines).encode("latin-1")
+    if data == path.read_bytes():
+        return
+    backup = path.with_name(path.name + ".bak")
+    if not backup.exists():  # keep the oldest, untouched original
+        shutil.copy2(path, backup)
+    path.write_bytes(data)
 
 
-def _find_section(lines: list[str], name: str) -> int | None:
-    target = f"[{name}]"
+def _section(lines: list[str], name: str) -> tuple[int, int]:
+    """Line range of a section body; ``(len, len)`` if the section is missing."""
+    start = None
     for i, line in enumerate(lines):
-        if line.strip().lower() == target:
-            return i
-    return None
-
-
-def _find_next_section(lines: list[str], start: int) -> int:
-    for i in range(start, len(lines)):
-        s = lines[i].strip()
+        s = line.strip()
         if s.startswith("[") and s.endswith("]"):
-            return i
-    return len(lines)
+            if start is not None:
+                return start, i
+            if s[1:-1].strip().lower() == name.lower():
+                start = i + 1
+    return (len(lines) if start is None else start), len(lines)
 
 
-def _find_interface_line(lines: list[str], start: int, end: int) -> int | None:
+def _find_key(lines: list[str], start: int, end: int, key: str) -> int | None:
     for i in range(start, end):
-        stripped = lines[i].lstrip()
-        if "=" not in stripped:
-            continue
-        key, _, _ = stripped.partition("=")
-        if key.strip().lower() == _INTERFACE_KEY:
+        name, sep, _ = lines[i].partition("=")
+        if sep and name.strip().lower() == key.lower():
             return i
     return None
+
+
+def _set(lines: list[str], section: str, key: str, value: str) -> None:
+    eol = "\r\n" if lines and lines[0].endswith("\r\n") else "\n"
+    start, end = _section(lines, section)
+    i = _find_key(lines, start, end, key)
+    if i is not None:
+        body = lines[i].rstrip("\r\n")
+        name, _, old = body.partition("=")
+        pad = old[: len(old) - len(old.lstrip())]
+        lines[i] = f"{name}={pad}{value}{lines[i][len(body):]}"
+        return
+    if lines and not lines[-1].endswith(("\n", "\r")):
+        lines[-1] += eol
+    has_section = any(line.strip().lower() == f"[{section.lower()}]" for line in lines)
+    if has_section:
+        lines.insert(start, f"{key}={value}{eol}")
+    else:
+        lines.extend([eol, f"[{section}]{eol}", f"{key}={value}{eol}"])
+
+
+def _drop_stray_header(lines: list[str]) -> None:
+    """Remove the lone ``Header`` line EasyConnect leaves in ``[XEthernet]``."""
+    start, end = _section(lines, "XEthernet")
+    for i in reversed(range(start, end)):
+        if lines[i].strip() == "Header":
+            del lines[i]

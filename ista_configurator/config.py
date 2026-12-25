@@ -4,23 +4,26 @@ from __future__ import annotations
 from pathlib import Path
 
 APP_NAME = "ISTA Connection Manager"
-APP_VERSION = "0.2.0"
+APP_VERSION = "0.3.0"
 REPO_URL = "https://github.com/klappstuhlpy/ISTAConfigurator"
 
-# EDIABAS.ini files we may need to patch.
-# C:\EDIABAS\Bin\EDIABAS.ini is handled by EasyConnect itself.
+# Every EDIABAS.ini in use; all are switched together.
 EDIABAS_PATHS: tuple[Path, ...] = (
+    Path(r"C:\EDIABAS\BIN\EDIABAS.ini"),
     Path(r"C:\EC-APPS\INPA\BIN\EDIABAS.ini"),
     Path(r"C:\EC-APPS\ISTA\Ediabas\BIN\EDIABAS.ini"),
 )
+OBD_INI_PATH = Path(r"C:\EDIABAS\BIN\obd.ini")
 
-# Possible locations of the EasyConnect executable.
-EASYCONNECT_PATHS: tuple[Path, ...] = (
-    Path(r"C:\EDIABAS\EasyConnect.exe"),
-    Path(r"C:\EC-APPS\EasyConnect\EasyConnect.exe"),
-)
+# K+D/CAN adapter (FTDI) settings required by EDIABAS.
+COM_PORT = "COM1"
+LATENCY_MS = 1
 
 # Supported connection modes (value written into EDIABAS.ini Interface=).
 MODE_ENET = "ENET"
 MODE_STD_OBD = "STD:OBD"
-SUPPORTED_MODES: tuple[str, ...] = (MODE_ENET, MODE_STD_OBD)
+
+# Programs that read the INI files at startup.
+DIAG_PROCESSES: tuple[str, ...] = (
+    "istagui.exe", "inpa.exe", "tool32.exe", "ncsexper.exe", "winkfpt.exe", "ifhsrv32.exe",
+)
