@@ -5,19 +5,20 @@ and line endings survive. Files are latin-1.
 """
 from __future__ import annotations
 
+import os
 import shutil
 from pathlib import Path
-from typing import Iterable
+from typing import Iterable, Iterator
 
-from .config import COM_PORT, EDIABAS_PATHS, MODE_ENET, MODE_STD_OBD, OBD_INI_PATH
+from .config import COM_PORT, MODE_ENET, MODE_STD_OBD
 
 
-def existing_paths(paths: Iterable[Path] = EDIABAS_PATHS) -> list[Path]:
+def existing_paths(paths: Iterable[Path]) -> list[Path]:
     """Return only the paths that actually exist on disk."""
     return [p for p in paths if p.exists()]
 
 
-def read_interfaces(paths: Iterable[Path] = EDIABAS_PATHS) -> dict[Path, str | None]:
+def read_interfaces(paths: Iterable[Path]) -> dict[Path, str | None]:
     """``Interface`` value of every existing EDIABAS.ini."""
     result: dict[Path, str | None] = {}
     for path in existing_paths(paths):
@@ -28,17 +29,45 @@ def read_interfaces(paths: Iterable[Path] = EDIABAS_PATHS) -> dict[Path, str | N
     return result
 
 
-def switch(
+def obd_inis(paths: Iterable[Path]) -> list[Path]:
+    """The obd.ini files lying next to the given EDIABAS.ini files."""
+    return [p.with_name("obd.ini") for p in paths if p.with_name("obd.ini").exists()]
+
+
+def warnings(paths: Iterable[Path]) -> list[str]:
+    """Things that would make switching or connecting fail."""
+    paths = list(paths)
+    found = existing_paths(paths)
+    result = [f"Missing: {p}" for p in paths if p not in found]
+    if not found:
+        return result + ["No EDIABAS.ini found. Use Files > Add EDIABAS.ini."]
+    result += [f"Read-only: {p}" for p in found if not os.access(p, os.W_OK)]
+    result += [f"No Interface entry: {p}" for p, v in read_interfaces(found).items() if v is None]
+    if not obd_inis(found):
+        result.append("No obd.ini found: STD:OBD will not work.")
+    return result
+
+
+def switch_steps(
     mode: str,
-    paths: Iterable[Path] = EDIABAS_PATHS,
-    obd_ini: Path = OBD_INI_PATH,
-) -> list[Path]:
-    """Set up every existing EDIABAS.ini for ``mode``; return the files handled."""
+    paths: Iterable[Path],
+) -> Iterator[tuple[int, int, str]]:
+    """Switch to ``mode`` one file at a time.
+
+    Yields ``(step, total, description)`` *before* each file is written, so a
+    caller can show it; the write happens when the next item is requested.
+    """
     found = existing_paths(paths)
     if not found:
         raise FileNotFoundError("No EDIABAS.ini found in the known locations.")
+    obd = obd_inis(found) if mode == MODE_STD_OBD else []
+    total = len(found) + len(obd)
 
-    for path in found:
+    change = f"Interface={mode}"
+    if mode == MODE_ENET:
+        change += ", RemoteHost=Autodetect"
+    for step, path in enumerate(found, 1):
+        yield step, total, f"{path}: {change}"
         lines = _read(path)
         _set(lines, "configuration", "Interface", mode)
         if mode == MODE_ENET:
@@ -46,12 +75,12 @@ def switch(
             _set(lines, "XEthernet", "RemoteHost", "Autodetect")
         _write(path, lines)
 
-    if mode == MODE_STD_OBD and obd_ini.exists():
+    port = COM_PORT.title()  # EDIABAS style: "Com1"
+    for step, obd_ini in enumerate(obd, len(found) + 1):
+        yield step, total, f"{obd_ini}: Port={port}"
         lines = _read(obd_ini)
-        _set(lines, "OBD", "Port", COM_PORT.title())  # EDIABAS style: "Com1"
+        _set(lines, "OBD", "Port", port)
         _write(obd_ini, lines)
-
-    return found
 
 
 # --- internals ---------------------------------------------------------------

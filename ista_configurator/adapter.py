@@ -60,6 +60,16 @@ def installed() -> list[Adapter]:
     return result
 
 
+def driver_installed() -> bool:
+    try:
+        winreg.CloseKey(winreg.OpenKey(
+            winreg.HKEY_LOCAL_MACHINE, r"SYSTEM\CurrentControlSet\Services\FTDIBUS",
+        ))
+    except FileNotFoundError:
+        return False
+    return True
+
+
 def present(adapters: list[Adapter], ports: dict[str, str]) -> list[Adapter]:
     """Adapters that are plugged in (their port is listed in SERIALCOMM)."""
     return [a for a in adapters if a.port in ports.values()]
