@@ -1,44 +1,47 @@
 # ISTA Connection Manager
 
-Kleines Windows-Tool, das die Anschluss-Konfiguration der BMW-Diagnose-Software
-**ISTA+** / INPA zwischen **K+D/CAN (STD:OBD)** und **Ethernet (ENET)**
-umschaltet. EasyConnect wird nicht mehr benötigt.
+Small Windows tool that switches the BMW diagnostic software **ISTA+** / INPA
+between **K+D/CAN (`STD:OBD`)** and **Ethernet (`ENET`)**. EasyConnect is no
+longer needed.
+
+*Private hobby project, not affiliated with or endorsed by BMW AG. Use at your
+own risk.*
 
 ## Download
 
-Fertige `ISTAConfigurator.exe` unter
+Get `ISTAConfigurator.exe` from
 [Releases](https://github.com/klappstuhlpy/ISTAConfigurator/releases/latest).
+The exe is unsigned, so Windows SmartScreen may warn on first start.
 
-*Privates Hobby-Projekt, nicht mit der BMW AG verbunden oder von ihr unterstützt.
-Nutzung auf eigene Gefahr.*
+## What switching does
 
-## Was passiert beim Umschalten
+- Sets `Interface=` in every `EDIABAS.ini` it finds. It searches all local drives
+  in the usual folders (`EDIABAS`, `EC-APPS`, `ISTA*`, `Rheingold`,
+  `Program Files\BMW`, `ProgramData\BMW`) and on `PATH`. For other locations use
+  *Files > Add EDIABAS.ini*. Missing or read-only files are reported.
+- **ENET:** also sets `[XEthernet] RemoteHost=Autodetect` and removes a stray
+  `Header` line left behind by EasyConnect.
+- **STD:OBD:** also sets `Port=Com1` in the `[OBD]` section of each `obd.ini`
+  next to those files.
+- Keeps a `*.bak` copy of each file from before the first change.
+- Warns if ISTA, INPA or similar are still running.
 
-- `Interface=` wird in allen gefundenen `EDIABAS.ini` gesetzt. Gesucht wird auf
-  allen lokalen Laufwerken in den üblichen Ordnern (`EDIABAS`, `EC-APPS`, `ISTA*`,
-  `Rheingold`, `Program Files\BMW`, `ProgramData\BMW`) und im `PATH`. Andere Orte:
-  *Files > Add EDIABAS.ini*. Fehlende oder schreibgeschützte Dateien werden
-  angezeigt.
-- **ENET:** zusätzlich `[XEthernet] RemoteHost=Autodetect`; eine von EasyConnect
-  hinterlassene `Header`-Zeile wird entfernt.
-- **STD:OBD:** zusätzlich `Port=Com1` im Abschnitt `[OBD]` von
-  `obd.ini` neben den gefundenen Dateien.
-- Vor der ersten Änderung wird je Datei ein Backup `*.bak` angelegt.
-- Läuft ISTA, INPA o. Ä. noch, erscheint eine Warnung.
+## Cable detection
 
-## Kabel-Erkennung
+The app shows the status of the ENET and/or K+DCAN adapter and offers
+*Switch to …* when the configuration does not match the plugged-in cable. It
+only switches when you click.
 
-Die App zeigt den passenden Status für ENET bzw. K+DCAN und bietet
-*Switch to …* an, wenn die Konfiguration nicht zum angeschlossenen Kabel passt.
-Umgeschaltet wird nur auf Klick.
+## K+DCAN adapter
 
-## K+DCAN-Adapter
+EDIABAS needs the FTDI adapter on **COM1** with a **latency timer of 1 ms**
+(Windows resets this, for example on another USB port). *Fix adapter* sets both
+after a UAC prompt and restarts the device. Only Windows' own tools run with
+admin rights.
 
-Beim Start wird geprüft, ob der FTDI-Adapter auf **COM1** mit **Latency Timer
-1 ms** steht (Windows setzt das z. B. an einem anderen USB-Port zurück). Der
-Button *Fix adapter* korrigiert beides (UAC-Abfrage) und startet das Gerät neu.
+## Run from source
 
-## Starten
+Requires Python 3.14 and [Poetry](https://python-poetry.org/).
 
 ```powershell
 poetry install
@@ -57,8 +60,4 @@ python -m unittest
 poetry run pyinstaller main.spec
 ```
 
-Ergebnis: `dist/main.exe`.
-
-## Ursprüngliches Repository
-
-<https://github.com/klappstuhlpy/ISTAConfigurator>
+Result: `dist/main.exe`.
