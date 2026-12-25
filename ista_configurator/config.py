@@ -3,7 +3,7 @@ from __future__ import annotations
 
 APP_NAME = "ISTA Connection Manager"
 APP_VERSION = "0.4.0"
-REPO_URL = "https://github.com/klappstuhlpy/ISTAConfigurator"
+REPO_URL = "https://github.com/klappstuhlpy/ISTA-Connection-Manager"
 
 # K+D/CAN adapter (FTDI) settings required by EDIABAS.
 COM_PORT = "COM1"

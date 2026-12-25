@@ -9,8 +9,8 @@ own risk.*
 
 ## Download
 
-Get `ISTAConfigurator.exe` from
-[Releases](https://github.com/klappstuhlpy/ISTAConfigurator/releases/latest).
+Get `ISTA-Connection-Manager.exe` from
+[Releases](https://github.com/klappstuhlpy/ISTA-Connection-Manager/releases/latest).
 The exe is unsigned, so Windows SmartScreen may warn on first start.
 
 ## What switching does
