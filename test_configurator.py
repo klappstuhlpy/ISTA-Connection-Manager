@@ -57,6 +57,13 @@ class AdapterTest(unittest.TestCase):
         self.assertTrue(adapter.fixable([reset]))
         self.assertFalse(adapter.fixable([]))
 
+    def test_elevated_script(self):
+        script = adapter.elevated_script(r"FTDIBUS\VID_0403+PID_6001+A50285BIA\0000")
+        self.assertIn("/d COM1 /f", script)
+        self.assertIn("LatencyTimer /t REG_DWORD /d 1 /f", script)
+        with self.assertRaises(RuntimeError):
+            adapter.elevated_script(r"FTDIBUS\VID_0403'; calc; '\0000")
+
 
 if __name__ == "__main__":
     unittest.main()

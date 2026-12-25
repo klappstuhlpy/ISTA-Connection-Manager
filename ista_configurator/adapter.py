@@ -1,17 +1,17 @@
 """Check and repair COM port and latency timer of the FTDI K+D/CAN adapter."""
 from __future__ import annotations
 
+import base64
+import re
 import subprocess
-import sys
 import winreg
-from pathlib import Path
 from typing import NamedTuple
 
 from .config import COM_PORT, LATENCY_MS
+from .utils import system_tool
 
 _FTDIBUS = r"SYSTEM\CurrentControlSet\Enum\FTDIBUS"
 _SERIALCOMM = r"HARDWARE\DEVICEMAP\SERIALCOMM"
-FIX_FLAG = "--fix-adapter"
 
 
 class Adapter(NamedTuple):
@@ -83,8 +83,27 @@ def fixable(plugged: list[Adapter]) -> bool:
     return len(plugged) == 1 and bool(problems(plugged))
 
 
+def elevated_script(instance: str) -> str:
+    """PowerShell that writes COM port + latency and restarts the device.
+
+    It only calls Windows' own tools by absolute path: nothing from this
+    program (user-writable) ever runs with admin rights.
+    """
+    if not re.fullmatch(r"FTDIBUS\\VID_0403[\w+&]*\\0000", instance):
+        raise RuntimeError(f"Unexpected device id: {instance}")
+    reg, pnputil = system_tool("reg.exe"), system_tool("pnputil.exe")
+    key = rf"HKLM\SYSTEM\CurrentControlSet\Enum\{instance}\Device Parameters"
+    steps = (
+        f"& '{reg}' add '{key}' /v PortName /t REG_SZ /d {COM_PORT} /f",
+        f"& '{reg}' add '{key}' /v LatencyTimer /t REG_DWORD /d {LATENCY_MS} /f",
+        # The driver reads both values only when the device starts.
+        f"& '{pnputil}' /restart-device '{instance}'",
+    )
+    return "\n".join(f"{step}\nif ($LASTEXITCODE) {{ exit 1 }}" for step in steps)
+
+
 def fix() -> None:
-    """Write COM port + latency and restart the device. Needs admin rights."""
+    """Repair the plugged-in adapter behind a UAC prompt and wait for it."""
     ports = active_ports()
     plugged = present(installed(), ports)
     if len(plugged) != 1:
@@ -95,34 +114,16 @@ def fix() -> None:
     if adapter.port != COM_PORT and COM_PORT in ports.values():
         raise RuntimeError(f"{COM_PORT} is already used by another device.")
 
-    path = rf"SYSTEM\CurrentControlSet\Enum\{adapter.instance}\Device Parameters"
-    with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, path, 0, winreg.KEY_SET_VALUE) as key:
-        winreg.SetValueEx(key, "PortName", 0, winreg.REG_SZ, COM_PORT)
-        winreg.SetValueEx(key, "LatencyTimer", 0, winreg.REG_DWORD, LATENCY_MS)
-
-    # The driver reads both values only when the device starts.
-    subprocess.run(
-        ["pnputil", "/restart-device", adapter.instance],
-        check=True, capture_output=True, creationflags=subprocess.CREATE_NO_WINDOW,
-    )
-
-
-def fix_elevated() -> None:
-    """Re-run this program with ``FIX_FLAG`` behind a UAC prompt and wait."""
-    args = [FIX_FLAG]
-    if not getattr(sys, "frozen", False):
-        args.insert(0, f'"{Path(__file__).resolve().parent.parent / "main.py"}"')
-
-    def quote(text: str) -> str:
-        return "'" + text.replace("'", "''") + "'"
-
-    command = (
-        f"Start-Process -Verb RunAs -Wait -FilePath {quote(sys.executable)} "
-        f"-ArgumentList {quote(' '.join(args))}"
+    powershell = system_tool(r"WindowsPowerShell\v1.0\powershell.exe")
+    encoded = base64.b64encode(elevated_script(adapter.instance).encode("utf-16-le")).decode()
+    launcher = (
+        "$ErrorActionPreference = 'Stop'; "
+        f"$p = Start-Process -Verb RunAs -Wait -PassThru -WindowStyle Hidden -FilePath '{powershell}' "
+        f"-ArgumentList '-NoProfile -EncodedCommand {encoded}'; exit $p.ExitCode"
     )
     result = subprocess.run(
-        ["powershell", "-NoProfile", "-Command", command],
+        [powershell, "-NoProfile", "-Command", launcher],
         capture_output=True, creationflags=subprocess.CREATE_NO_WINDOW,
     )
     if result.returncode != 0:
-        raise RuntimeError("Administrator permission was not granted.")
+        raise RuntimeError("Adapter fix failed or administrator permission was not granted.")

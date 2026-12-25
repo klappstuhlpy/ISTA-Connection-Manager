@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 import subprocess
-import sys
 import tkinter as tk
 from tkinter import messagebox, ttk
 
@@ -19,14 +18,14 @@ from .config import (
     MODE_STD_OBD,
     REPO_URL,
 )
-from .utils import LOGO_PATH
+from .utils import LOGO_PATH, system_tool
 
 WINDOW_SIZE = (460, 440)
 
 
 def running_diag_programs() -> list[str]:
     out = subprocess.run(
-        ["tasklist", "/fo", "csv", "/nh"],
+        [system_tool("tasklist.exe"), "/fo", "csv", "/nh"],
         capture_output=True, text=True, errors="replace",
         creationflags=subprocess.CREATE_NO_WINDOW,
     ).stdout
@@ -153,7 +152,7 @@ class ConfiguratorGUI:
     def _fix_adapter(self) -> None:
         # ponytail: blocks the window while UAC + device restart run; thread it if that annoys.
         try:
-            adapter.fix_elevated()
+            adapter.fix()
         except (OSError, RuntimeError) as e:
             messagebox.showerror("Error", str(e))
         self.root.after(1500, self.refresh)  # give the port time to reappear
@@ -180,20 +179,6 @@ class ConfiguratorGUI:
         )
 
 
-def _fix_and_exit() -> None:
-    """Elevated helper run: fix the adapter, report failures, quit."""
-    try:
-        adapter.fix()
-    except (OSError, RuntimeError, subprocess.CalledProcessError) as e:
-        root = tk.Tk()
-        root.withdraw()
-        messagebox.showerror("Adapter fix failed", str(e))
-        sys.exit(1)
-
-
 def main() -> None:
     """Entry point."""
-    if adapter.FIX_FLAG in sys.argv:
-        _fix_and_exit()
-    else:
-        ConfiguratorGUI().run()
+    ConfiguratorGUI().run()
